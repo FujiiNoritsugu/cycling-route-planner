@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}{{ ride.course_name }} — ライドレポート{% endblock %}
+{% block content %}
+<header style="margin-bottom: var(--space-4);">
+  <div class="hero-meta" style="display:flex; gap:var(--space-2); flex-wrap:wrap; margin-bottom:var(--space-1);">
+    <span class="hero-tag">{{ ride.ride_date }}</span>
+    <span class="badge badge-{{ ride.status }}">{{ ride.status }}</span>
+    {% if ride.is_public %}<span class="badge badge-public">公開中</span>
+    {% else %}<span class="badge badge-private">非公開</span>{% endif %}
+  </div>
+  <h1>{{ ride.course_name }}</h1>
+  <a href="/r/{{ secret }}/reports" class="muted">← レポート一覧へ</a>
+</header>
+
+<section class="stats">
+  <div class="stat">
+    <div class="stat-label">距離</div>
+    <div class="stat-value num">{{ "%.1f"|format(ride.summary.distance_km) }}<span class="unit">km</span></div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">獲得標高</div>
+    <div class="stat-value num" style="color:var(--accent-primary);">{{ ride.summary.elevation_gain_m|round|int }}<span class="unit">m</span></div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">走行時間</div>
+    <div class="stat-value num">{{ (ride.summary.duration_min // 60) }}:{{ "%02d"|format(ride.summary.duration_min % 60) }}<span class="unit">h</span></div>
+  </div>
+</section>
+
+{% if ride.status == 'completed' and ride.dashboard_gcs_path %}
+<section class="card">
+  <h2>ダッシュボード</h2>
+  <p><a href="/r/{{ secret }}/reports/{{ ride.ride_id }}/dashboard" class="btn btn-primary" target="_blank">ダッシュボードを開く</a></p>
+</section>
+{% elif ride.status == 'failed' %}
+<section class="card">
+  <h2>エラー</h2>
+  <p style="color:var(--neg);">{{ ride.error_message or "生成に失敗しました。" }}</p>
+</section>
+{% else %}
+<section class="card">
+  <h2>処理中</h2>
+  <p class="muted" id="proc-msg">レポートを生成しています…（このページは自動更新されます）</p>
+</section>
+<script>
+  setTimeout(() => location.reload(), 7000);
+</script>
+{% endif %}
+
+<section class="card">
+  <h2>実行情報</h2>
+  {% if ride.usage_total_cost_usd is not none %}
+  <div class="table-wrap">
+    <table>
+      <tbody>
+        <tr><th>合計コスト</th><td class="num">${{ "%.3f"|format(ride.usage_total_cost_usd) }}
+          <span class="muted">（約 ¥{{ (ride.usage_total_cost_usd * jpy_rate)|round|int }}）</span></td></tr>
+        <tr><th>キャッシュ読込</th><td class="num">{{ "{:,}".format(ride.usage_cache_read_tokens or 0) }} tok</td></tr>
+        <tr><th>キャッシュ作成</th><td class="num">{{ "{:,}".format(ride.usage_cache_creation_tokens or 0) }} tok</td></tr>
+        <tr><th>新規入力</th><td class="num">{{ "{:,}".format(ride.usage_fresh_input_tokens or 0) }} tok</td></tr>
+        <tr><th>出力</th><td class="num">{{ "{:,}".format(ride.usage_output_tokens or 0) }} tok</td></tr>
+        {% if ride.session_duration_sec %}
+        <tr><th>処理時間</th><td class="num">{{ ride.session_duration_sec }} 秒</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">未計測（計測機能の導入前のライド、またはセッション未起動）</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>公開URL</h2>
+  {% if ride.is_public %}
+    <p>このレポートは公開されています。以下のURLを X 等に貼り付けてください。</p>
+    <div class="field">
+      <input type="text" id="public-url" value="{{ public_url }}" readonly>
+    </div>
+    <button class="btn btn-secondary" onclick="copyUrl()">URLをコピー</button>
+    <a href="{{ public_url }}" target="_blank" class="btn btn-secondary">公開ページを開く</a>
+    {% if not ride.og_generated %}
+      <p class="muted" style="margin-top:var(--space-2);">※ OGPカード画像の生成に失敗しています（カードなしで共有されます）。</p>
+    {% endif %}
+  {% elif ride.status == 'completed' %}
+    <p>このレポートを公開すると、起点マスク済みのダッシュボードと OGP カードが生成され、共有用URLが発行されます。</p>
+    <button class="btn btn-primary" id="publish-btn" onclick="publish()">公開URLを発行</button>
+    <p id="publish-msg" class="muted" style="margin-top:var(--space-2);"></p>
+  {% else %}
+    <p class="muted">レポート完成後に公開できます。</p>
+  {% endif %}
+</section>
+
+<script>
+  const SECRET = {{ secret | tojson }};
+  const RIDE_ID = {{ ride.ride_id | tojson }};
+
+  function copyUrl() {
+    const el = document.getElementById('public-url');
+    el.select();
+    navigator.clipboard.writeText(el.value);
+  }
+
+  async function publish() {
+    const btn = document.getElementById('publish-btn');
+    const msg = document.getElementById('publish-msg');
+    btn.disabled = true;
+    msg.textContent = '公開処理中…';
+    try {
+      const res = await fetch('/r/' + SECRET + '/api/publish/' + RIDE_ID, { method: 'POST' });
+      if (!res.ok) {
+        msg.textContent = '公開に失敗しました: ' + res.status;
+        btn.disabled = false;
+        return;
+      }
+      const data = await res.json();
+      msg.innerHTML = '公開しました: <a href="' + data.public_url + '" target="_blank">' + data.public_url + '</a>';
+      setTimeout(() => location.reload(), 1500);
+    } catch (e) {
+      msg.textContent = '通信エラー: ' + e;
+      btn.disabled = false;
+    }
+  }
+</script>
+{% endblock %}

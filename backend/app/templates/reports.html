@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}レポート一覧 — ライドレポート{% endblock %}
+{% block content %}
+<header style="margin-bottom: var(--space-4); display:flex; justify-content:space-between; align-items:flex-end; gap:var(--space-3); flex-wrap:wrap;">
+  <div>
+    <span class="hero-tag">管理</span>
+    <h1>レポート一覧</h1>
+  </div>
+  <a href="/r/{{ secret }}/upload" class="btn btn-primary">新規アップロード</a>
+</header>
+
+<section class="card" style="display:flex; justify-content:space-between; align-items:baseline; gap:var(--space-3); flex-wrap:wrap;">
+  <span class="stat-label">累計コスト（計測済みライドのみ）</span>
+  <span class="num" style="font-size:1.3rem; font-weight:700;">
+    ${{ "%.2f"|format(total_cost_usd) }}
+    <span class="muted">（約 ¥{{ (total_cost_usd * jpy_rate)|round|int }}）</span>
+  </span>
+</section>
+
+{% if not rides %}
+<section class="card"><p class="muted">まだレポートがありません。</p></section>
+{% else %}
+<section class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>コース名</th>
+          <th>ライド日</th>
+          <th class="num">距離</th>
+          <th class="num">獲得標高</th>
+          <th>状態</th>
+          <th>公開</th>
+          <th class="num">コスト</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rides %}
+        <tr>
+          <td><a href="/r/{{ secret }}/reports/{{ r.ride_id }}">{{ r.course_name }}</a></td>
+          <td class="num">{{ r.ride_date }}</td>
+          <td class="num">{{ "%.1f"|format(r.summary.distance_km) }} km</td>
+          <td class="num">{{ r.summary.elevation_gain_m|round|int }} m</td>
+          <td><span class="badge badge-{{ r.status }}">{{ r.status }}</span></td>
+          <td>
+            {% if r.is_public %}<span class="badge badge-public">公開</span>
+            {% else %}<span class="badge badge-private">非公開</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if r.usage_total_cost_usd is not none %}¥{{ (r.usage_total_cost_usd * jpy_rate)|round|int }}
+            {% else %}<span class="muted">未計測</span>{% endif %}
+          </td>
+          <td><a href="/r/{{ secret }}/reports/{{ r.ride_id }}" class="btn btn-secondary">詳細</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

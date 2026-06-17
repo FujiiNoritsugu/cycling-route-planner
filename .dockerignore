@@ -1,0 +1,41 @@
+# Build context is the repo root (docker build -f backend/Dockerfile .).
+# The backend image only needs backend/ and planner/, so exclude the rest to
+# keep the context small and builds fast. (Docker only honors the .dockerignore
+# at the context root, so this must live here, not in backend/.)
+
+# Frontend (not part of the backend image)
+client/
+
+# Eval harness
+eval/
+
+# VCS / CI
+.git/
+.github/
+
+# Python caches / envs
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.coverage
+
+# Local data / secrets
+**/data/
+**/*.db
+**/*.sqlite*
+.env
+**/.env
+!**/.env.example
+
+# Large local GPX/HTML artifacts that may sit in the tree
+*.gpx
+
+# OS / editor
+.DS_Store
+**/.vscode/
+**/.idea/
+*.swp

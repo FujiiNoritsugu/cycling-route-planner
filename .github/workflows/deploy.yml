@@ -1,0 +1,98 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+
+env:
+  REGION: asia-northeast1
+  BACKEND_SERVICE: cycling-backend
+  FRONTEND_SERVICE: cycling-frontend
+
+jobs:
+  deploy-backend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode GCP service account key
+        run: |
+          echo 'GCP_CREDENTIALS<<ENDOFKEY' >> "$GITHUB_ENV"
+          echo "${{ secrets.GCP_SA_KEY }}" | base64 -d >> "$GITHUB_ENV"
+          echo 'ENDOFKEY' >> "$GITHUB_ENV"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ env.GCP_CREDENTIALS }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker asia-northeast1-docker.pkg.dev --quiet
+
+      - name: Build and push backend image
+        run: |
+          IMAGE="asia-northeast1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cloud-run-source-deploy/cycling-backend:${{ github.sha }}"
+          docker build -t "$IMAGE" -f backend/Dockerfile .
+          docker push "$IMAGE"
+
+      - name: Deploy backend to Cloud Run
+        run: |
+          IMAGE="asia-northeast1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cloud-run-source-deploy/cycling-backend:${{ github.sha }}"
+          gcloud run deploy ${{ env.BACKEND_SERVICE }} \
+            --image "$IMAGE" \
+            --region ${{ env.REGION }} \
+            --allow-unauthenticated \
+            --set-env-vars=FRONTEND_URL=${{ secrets.FRONTEND_URL }},FRONTEND_URL_ALT=${{ secrets.FRONTEND_URL_ALT }},ENV_ID=${{ secrets.ANTHROPIC_ENV_ID }},AGENT_ID=${{ secrets.ANTHROPIC_AGENT_ID }},RIDER_STORE_ID=${{ secrets.RIDER_STORE_ID }},GCP_PROJECT_ID=${{ secrets.GCP_PROJECT_ID }},GCS_BUCKET=${{ secrets.GCS_BUCKET }},PUBLIC_BASE_URL=${{ secrets.PUBLIC_BASE_URL }} \
+            --set-secrets=ANTHROPIC_API_KEY=anthropic-api-key:latest,ORS_API_KEY=ors-api-key:latest,STRAVA_CLIENT_ID=strava-client-id:latest,STRAVA_CLIENT_SECRET=strava-client-secret:latest,STRAVA_REDIRECT_URI=strava-redirect-uri:latest,DISCORD_WEBHOOK_URL=DISCORD_WEBHOOK_URL:latest,REPORT_URL_SECRET=REPORT_URL_SECRET:latest,HOME_LAT=HOME_LAT:latest,HOME_LNG=HOME_LNG:latest,HOME_CITY=HOME_CITY:latest,HOME_PLACE_NAMES=HOME_PLACE_NAMES:latest \
+            --memory 2Gi \
+            --cpu 1 \
+            --timeout 300 \
+            --no-cpu-throttling \
+            --min-instances 1 \
+            --port 8080
+
+  deploy-frontend:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode GCP service account key
+        run: |
+          echo 'GCP_CREDENTIALS<<ENDOFKEY' >> "$GITHUB_ENV"
+          echo "${{ secrets.GCP_SA_KEY }}" | base64 -d >> "$GITHUB_ENV"
+          echo 'ENDOFKEY' >> "$GITHUB_ENV"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ env.GCP_CREDENTIALS }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker asia-northeast1-docker.pkg.dev --quiet
+
+      - name: Build and push frontend image
+        run: |
+          IMAGE="asia-northeast1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cloud-run-source-deploy/cycling-frontend:${{ github.sha }}"
+          docker build -t "$IMAGE" -f client/Dockerfile .
+          docker push "$IMAGE"
+
+      - name: Deploy frontend to Cloud Run
+        run: |
+          IMAGE="asia-northeast1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cloud-run-source-deploy/cycling-frontend:${{ github.sha }}"
+          gcloud run deploy ${{ env.FRONTEND_SERVICE }} \
+            --image "$IMAGE" \
+            --region ${{ env.REGION }} \
+            --allow-unauthenticated \
+            --memory 512Mi \
+            --cpu 1 \
+            --port 8080

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}GPXアップロード — ライドレポート{% endblock %}
+{% block content %}
+<header style="margin-bottom: var(--space-4);">
+  <span class="hero-tag">ライドレポート生成</span>
+  <h1>GPX をアップロード</h1>
+  <p class="muted">GPX ファイルを選んでコース名を入れると、レポートを生成します。
+    処理は数分かかります。完了すると Discord に通知が届きます。</p>
+</header>
+
+<section class="card">
+  <form id="upload-form" method="post"
+        action="/r/{{ secret }}/api/ride_report"
+        enctype="multipart/form-data">
+    <div class="field">
+      <label for="course_name">コース名</label>
+      <input type="text" id="course_name" name="course_name"
+             placeholder="例: 鍋谷峠+蔵王峠ループ" required>
+    </div>
+    <div class="field">
+      <label for="ride_date">ライド日 (JST)</label>
+      <input type="date" id="ride_date" name="ride_date" value="{{ today }}">
+    </div>
+    <div class="field">
+      <label for="gpx">GPX ファイル (最大 {{ max_mb }}MB)</label>
+      <input type="file" id="gpx" name="gpx" accept=".gpx,application/gpx+xml" required>
+    </div>
+    <button type="submit" class="btn btn-primary" id="submit-btn">レポートを生成</button>
+    <a href="/r/{{ secret }}/reports" class="btn btn-secondary">レポート一覧</a>
+  </form>
+</section>
+
+<section id="status" class="card" style="display:none;">
+  <h2>処理状況</h2>
+  <p id="status-msg" class="muted">送信中…</p>
+</section>
+
+<script>
+  const form = document.getElementById('upload-form');
+  const statusBox = document.getElementById('status');
+  const statusMsg = document.getElementById('status-msg');
+  const submitBtn = document.getElementById('submit-btn');
+  const SECRET = {{ secret | tojson }};
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    submitBtn.disabled = true;
+    statusBox.style.display = 'block';
+    statusMsg.textContent = 'アップロード中…';
+    try {
+      const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+      if (!res.ok) {
+        const text = await res.text();
+        statusMsg.textContent = '送信に失敗しました: ' + res.status + ' ' + text;
+        submitBtn.disabled = false;
+        return;
+      }
+      const data = await res.json();
+      statusMsg.innerHTML = '受付けました。処理中です。完了したら Discord に通知が届きます。<br>'
+        + 'ジョブID: <code>' + data.job_id + '</code> / '
+        + '<a href="/r/' + SECRET + '/reports/' + data.ride_id + '">レポートページ</a>';
+      pollJob(data.job_id);
+    } catch (err) {
+      statusMsg.textContent = '通信エラー: ' + err;
+      submitBtn.disabled = false;
+    }
+  });
+
+  async function pollJob(jobId) {
+    try {
+      const res = await fetch('/r/' + SECRET + '/jobs/' + jobId);
+      if (res.ok) {
+        const job = await res.json();
+        statusMsg.innerHTML = '状態: <strong>' + job.status + '</strong> — '
+          + (job.progress_message || '') + '<br>'
+          + '<a href="/r/' + SECRET + '/reports/' + job.ride_id + '">レポートページ</a>';
+        if (job.status === 'completed' || job.status === 'failed') return;
+      }
+    } catch (e) { /* ignore transient errors */ }
+    setTimeout(() => pollJob(jobId), 5000);
+  }
+</script>
+{% endblock %}
