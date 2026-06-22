@@ -160,6 +160,16 @@ backend の 4 件は**実装の不具合ではなく、テストの外部依存�
 - 原因: 判定がライド頻度を「`datetime.now()` 基準の直近 90 日」で算出する一方、テストの活動日が固定値のため、時間経過で 90 日窓を外れ判定がずれる。
 - 対処方針: 基準時刻を注入できるようにする（クロック注入）、または fixture 日付を相対化し、決定的なテストへ改善予定。
 
+## 🔗 関連プロジェクト
+
+「**計画 → 走行 → 振り返り**」を、次の3リポジトリで1つのシステム群として構成しています。
+
+| リポジトリ | 役割 | フェーズ |
+|---|---|---|
+| **[cycling-route-planner](https://github.com/FujiiNoritsugu/cycling-route-planner)**（本リポジトリ） | GCP Cloud Run バックエンド。AIルート提案・ライドレポート生成 | 計画 / 振り返り |
+| [cycling_computer](https://github.com/FujiiNoritsugu/cycling_computer) | Android クライアント（Flutter + Rust）。ライブ計測・地図・記録 | 走行 |
+| [cycling_analyzer](https://github.com/FujiiNoritsugu/cycling_analyzer) | GPX解析の Rust 計算コア（flutter_rust_bridge） | 走行（解析） |
+
 ## ライセンス
 
 [MIT License](LICENSE) で公開します。
