@@ -24,7 +24,7 @@
 
   | ダッシュボード | OGP カード |
   |---|---|
-  | _（画像プレースホルダ：後日追加）_ | _（画像プレースホルダ：後日追加）_ |
+  | ![ライドレポート ダッシュボード](docs/images/route_planner_dashboard.png) | ![OGP カード](docs/images/route_planner_OGP_card.png) |
 
 ## アーキテクチャ
 
